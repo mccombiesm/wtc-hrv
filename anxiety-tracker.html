@@ -1,0 +1,1408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Anxiety Tracker</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #ECEEF4;
+    --surface:   #FFFFFF;
+    --surface-2: #F4F5FB;
+    --border:    #D4D6E4;
+    --border-2:  #BFC2D6;
+    --text:      #18192A;
+    --muted:     #7879A0;
+    --accent:    #3A6EF0;
+    --calm:      #28B070;
+    --anxious:   #D94040;
+    --font:      system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono:      ui-monospace, "SF Mono", "Fira Code", monospace;
+  }
+
+  html, body { min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.5; }
+
+  body { display: flex; flex-direction: column; min-height: 100vh; padding: 24px; gap: 14px; }
+
+  /* ── Header ── */
+  header { display: flex; align-items: center; gap: 16px; }
+
+  .participant-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 12px;
+  }
+
+  .participant-wrap label {
+    font-size: 11px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  #participantName {
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: var(--font);
+    font-size: 14px;
+    color: var(--text);
+    width: 200px;
+  }
+
+  #participantName::placeholder { color: var(--border-2); }
+
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--border-2); transition: background 0.3s; flex-shrink: 0;
+  }
+  .dot.recording { background: var(--anxious); animation: pulse 1s infinite; }
+  .dot.rating    { background: var(--accent);  animation: pulse 1.2s infinite; }
+  .dot.done      { background: var(--calm); }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* ── Phase tabs ── */
+  .phase-tabs {
+    display: flex;
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    width: fit-content;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .phase-tab {
+    padding: 6px 20px;
+    background: var(--surface-2);
+    color: var(--muted);
+    cursor: default;
+    letter-spacing: 0.04em;
+  }
+
+  .phase-tab.active { background: var(--surface); color: var(--text); }
+  .phase-tab.done   { color: var(--calm); }
+
+  /* ── Stopwatch strip ── */
+  .sw-strip {
+    display: flex;
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    overflow: hidden;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sw-cell { background: var(--surface); padding: 7px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 150px; }
+  .sw-cell.wide { min-width: 190px; }
+  .sw-lbl { font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-family: var(--font); }
+  .sw-val { font-size: 14px; font-weight: 500; color: var(--text); }
+  .sw-val.live    { color: var(--accent); }
+  .sw-val.green   { color: var(--calm); }
+  .sw-val.red     { color: var(--anxious); }
+  .sw-val.dim     { color: var(--border-2); }
+
+  /* ── Main workspace ── */
+  .workspace {
+    display: grid;
+    grid-template-columns: 1fr 100px;
+    gap: 16px;
+    flex: 1;
+  }
+
+  /* ── Left column (video area) ── */
+  .video-col { display: flex; flex-direction: column; gap: 10px; }
+
+  #cameraPreview, #ratingVideo {
+    width: 100%;
+    border-radius: 8px;
+    background: #111;
+    max-height: 58vh;
+    object-fit: contain;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+    display: none;
+  }
+
+  #cameraPreview.visible,
+  #ratingVideo.visible { display: block; }
+
+  .setup-area {
+    border: 1.5px dashed var(--border-2);
+    border-radius: 8px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 60px 24px;
+    text-align: center;
+  }
+
+  .setup-area.hidden { display: none; }
+  .setup-area p { color: var(--muted); font-size: 13px; }
+
+  .setup-btn {
+    padding: 9px 24px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-family: var(--font);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+
+  .setup-btn:hover { opacity: 0.88; }
+
+  .video-time-bar {
+    display: none;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    font-family: var(--mono);
+    padding: 0 2px;
+  }
+
+  .video-time-bar.visible { display: flex; }
+
+  /* ── Right column ── */
+  .right-col { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+
+  /* Phase 1 record controls */
+  .rec-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    flex: 1;
+    justify-content: center;
+  }
+
+  .rec-controls.hidden { display: none; }
+
+  .rec-btn {
+    width: 68px; height: 68px;
+    border-radius: 50%;
+    border: 3px solid var(--anxious);
+    background: var(--surface);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, transform 0.1s;
+    position: relative;
+  }
+
+  .rec-btn:hover { background: var(--surface-2); transform: scale(1.04); }
+
+  .rec-btn .rec-inner {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: var(--anxious);
+    transition: border-radius 0.2s, width 0.2s, height 0.2s;
+  }
+
+  .rec-btn.recording .rec-inner {
+    border-radius: 4px;
+    width: 22px; height: 22px;
+  }
+
+  .rec-timer {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    letter-spacing: 0.04em;
+  }
+
+  .rec-label {
+    font-size: 11px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  /* Phase 2 slider */
+  .slider-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    width: 100%;
+  }
+
+  .slider-col.hidden { display: none; }
+
+  .slider-lbl { font-size: 11px; color: var(--muted); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  .slider-track-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    width: 100%;
+  }
+
+  .track-bg {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    width: 8px; border-radius: 4px; top: 0; bottom: 0;
+    background: linear-gradient(to top, var(--calm), #8FBF3A 28%, #E09030 62%, var(--anxious));
+    opacity: 0.18; pointer-events: none;
+  }
+
+  .track-fill {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    width: 8px; border-radius: 4px; bottom: 0; height: 50%;
+    background: linear-gradient(to top, var(--calm), #8FBF3A 28%, #E09030 62%, var(--anxious));
+    pointer-events: none; transition: height 0.08s, opacity 0.3s; opacity: 0;
+  }
+
+  .track-fill.active { opacity: 0.7; }
+
+  input[type="range"]#slider {
+    writing-mode: vertical-lr; direction: rtl;
+    -webkit-appearance: slider-vertical; appearance: slider-vertical;
+    width: 32px; height: 100%;
+    background: transparent; cursor: pointer;
+    position: relative; z-index: 1; outline: none;
+  }
+
+  input[type="range"]#slider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%;
+    background: var(--surface); border: 2px solid var(--border-2);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.15); cursor: grab;
+    transition: box-shadow 0.15s, border-color 0.15s;
+  }
+
+  input[type="range"]#slider:hover::-webkit-slider-thumb {
+    border-color: var(--accent);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.18), 0 0 0 3px rgba(58,110,240,0.12);
+  }
+
+  input[type="range"]#slider:active::-webkit-slider-thumb { cursor: grabbing; }
+  input[type="range"]#slider::-webkit-slider-runnable-track { background: transparent; }
+  input[type="range"]#slider::-moz-range-thumb {
+    width: 24px; height: 24px; border-radius: 50%;
+    background: var(--surface); border: 2px solid var(--border-2);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.15); cursor: grab;
+  }
+  input[type="range"]#slider::-moz-range-track { background: transparent; }
+
+  .val-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .current-val {
+    font-size: 20px; font-weight: 600; font-family: var(--mono);
+    font-variant-numeric: tabular-nums; min-width: 40px;
+    text-align: center; transition: color 0.15s;
+  }
+
+  .current-val.hidden-val {
+    filter: blur(6px);
+    user-select: none;
+    pointer-events: none;
+    opacity: 0.4;
+  }
+
+  .val-toggle {
+    background: none;
+    border: 1px solid var(--border-2);
+    border-radius: 4px;
+    padding: 4px 5px;
+    cursor: pointer;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.15s, color 0.15s;
+    flex-shrink: 0;
+  }
+
+  .val-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Output ── */
+  .output-section { display: none; flex-direction: column; gap: 10px; }
+  .output-section.visible { display: flex; }
+
+  .output-header { display: flex; align-items: center; justify-content: space-between; }
+  .output-header span { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+  .output-actions { display: flex; gap: 8px; }
+
+  .action-btn {
+    font-size: 11px; font-family: var(--font);
+    padding: 5px 14px; border-radius: 5px;
+    border: 1px solid var(--border-2); background: var(--surface);
+    color: var(--text); cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+
+  .action-btn:hover { background: var(--surface-2); border-color: var(--accent); color: var(--accent); }
+
+  pre#output {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px;
+    font-family: var(--mono); font-size: 12px; color: var(--text);
+    overflow-x: auto; max-height: 300px; overflow-y: auto; line-height: 1.7;
+  }
+
+  pre#output .key { color: var(--muted); }
+  pre#output .num { color: var(--accent); font-variant-numeric: tabular-nums; }
+  pre#output .ts  { color: #2A6DD9; font-variant-numeric: tabular-nums; }
+  pre#output .str { color: #1E9E60; }
+
+  /* ── HeartMath section ── */
+  .hm-section { display: none; flex-direction: column; gap: 12px; }
+  .hm-section.visible { display: flex; }
+
+  .section-head {
+    display: flex; align-items: baseline; gap: 12px;
+    padding-top: 12px; border-top: 1px solid var(--border);
+  }
+
+  .section-title {
+    font-size: 12px; font-weight: 600;
+    letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted);
+  }
+
+  .hm-drop {
+    border: 1.5px dashed var(--border-2); border-radius: 8px;
+    background: var(--surface); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 6px;
+    padding: 28px 24px; text-align: center; cursor: pointer;
+    transition: border-color 0.2s, background 0.2s; font-size: 13px;
+  }
+
+  .hm-drop:hover, .hm-drop.drag-over { border-color: var(--accent); background: var(--surface-2); }
+  .hm-drop.hidden { display: none; }
+  .hm-drop p { color: var(--muted); }
+  .hm-drop strong { color: var(--text); }
+
+  .hm-sessions { display: none; flex-direction: column; gap: 10px; }
+  .hm-sessions.visible { display: flex; }
+
+  .hm-sessions-lbl {
+    font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .hm-session-btns { display: flex; flex-direction: column; gap: 6px; }
+
+  .session-btn {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px;
+    background: var(--surface); border: 1.5px solid var(--border);
+    border-radius: 7px; cursor: pointer; text-align: left;
+    transition: border-color 0.15s, background 0.15s;
+    gap: 12px;
+    font-family: var(--font);
+  }
+
+  .session-btn:hover { border-color: var(--accent); background: var(--surface-2); }
+
+  .session-btn.selected {
+    border-color: var(--accent);
+    background: rgba(58,110,240,0.05);
+  }
+
+  .session-btn-left { display: flex; flex-direction: column; gap: 3px; }
+
+  .session-date {
+    font-size: 14px; font-weight: 600; color: var(--text);
+  }
+
+  .session-meta {
+    font-size: 11px; color: var(--muted);
+    font-family: var(--mono); font-variant-numeric: tabular-nums;
+    display: flex; gap: 10px;
+  }
+
+  .session-coherence {
+    font-size: 12px; font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--calm); font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .viz-btn {
+    align-self: flex-start;
+    padding: 9px 24px;
+    background: var(--accent); color: #fff;
+    border: none; border-radius: 6px;
+    font-family: var(--font); font-size: 14px; font-weight: 500;
+    cursor: pointer; transition: opacity 0.15s;
+    margin-top: 2px;
+  }
+
+  .viz-btn:hover:not(:disabled) { opacity: 0.88; }
+  .viz-btn:disabled { opacity: 0.35; cursor: default; }
+
+  .hm-matched-bar {
+    font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--muted); display: none;
+  }
+  .hm-matched-bar.visible { display: block; }
+
+  .hm-error {
+    font-size: 12px; color: var(--anxious);
+    background: rgba(217,64,64,0.06); border: 1px solid rgba(217,64,64,0.2);
+    border-radius: 6px; padding: 10px 14px; font-family: var(--mono);
+    white-space: pre-wrap; display: none;
+  }
+
+  .hm-error.visible { display: block; }
+
+  .chart-wrap { display: none; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .chart-wrap.visible { display: flex; }
+
+  .chart-legend { display: flex; gap: 20px; justify-content: flex-end; font-size: 11px; color: var(--muted); font-family: var(--font); }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .legend-swatch { width: 14px; height: 3px; border-radius: 2px; }
+
+  #chartCanvas { display: block; width: 100%; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="participant-wrap">
+    <label for="participantName">Participant</label>
+    <input type="text" id="participantName" placeholder="Enter name…" autocomplete="off">
+  </div>
+  <div class="status-pill">
+    <div class="dot" id="dot"></div>
+    <span id="statusText">Ready</span>
+  </div>
+</header>
+
+<!-- Phase tabs -->
+<div class="phase-tabs">
+  <div class="phase-tab active" id="tab1">1 · Record</div>
+  <div class="phase-tab" id="tab2">2 · Rate</div>
+</div>
+
+<!-- Stopwatch strip -->
+<div class="sw-strip">
+  <div class="sw-cell wide">
+    <div class="sw-lbl">Unix time now</div>
+    <div class="sw-val live" id="swNow">—</div>
+  </div>
+  <div class="sw-cell" id="swCell2">
+    <div class="sw-lbl" id="swLbl2">Rec start</div>
+    <div class="sw-val dim" id="swVal2">—</div>
+  </div>
+  <div class="sw-cell" id="swCell3">
+    <div class="sw-lbl" id="swLbl3">Rec end</div>
+    <div class="sw-val dim" id="swVal3">—</div>
+  </div>
+  <div class="sw-cell">
+    <div class="sw-lbl" id="swLbl4">Duration</div>
+    <div class="sw-val dim" id="swVal4">—</div>
+  </div>
+</div>
+
+<!-- Workspace -->
+<div class="workspace">
+
+  <div class="video-col">
+    <!-- Phase 1: setup prompt -->
+    <div class="setup-area" id="setupArea">
+      <p>Grant camera &amp; microphone access<br>to begin the recording session.</p>
+      <button class="setup-btn" id="setupBtn">Enable Camera</button>
+    </div>
+
+    <!-- Camera preview (phase 1) -->
+    <video id="cameraPreview" muted playsinline autoplay></video>
+
+    <!-- Rating playback (phase 2) -->
+    <video id="ratingVideo" controls></video>
+
+    <div class="video-time-bar" id="timeBar">
+      <span id="videoElapsed">0:00</span>
+      <span id="sampleCount">0 samples</span>
+      <span id="videoDuration">0:00</span>
+    </div>
+  </div>
+
+  <!-- Right column: record controls OR slider -->
+  <div class="right-col">
+
+    <!-- Phase 1: record controls -->
+    <div class="rec-controls hidden" id="recControls">
+      <div class="rec-label" id="recLabel">Press to record</div>
+      <button class="rec-btn" id="recBtn" title="Record / Stop">
+        <div class="rec-inner"></div>
+      </button>
+      <div class="rec-timer" id="recTimer">0:00</div>
+    </div>
+
+    <!-- Phase 2: anxiety slider -->
+    <div class="slider-col hidden" id="sliderCol">
+      <span class="slider-lbl">100</span>
+      <div class="slider-track-wrap">
+        <div class="track-bg"></div>
+        <div class="track-fill" id="trackFill"></div>
+        <input type="range" id="slider" min="1" max="100" value="50">
+      </div>
+      <span class="slider-lbl">1</span>
+      <div class="val-row">
+        <div class="current-val hidden-val" id="currentVal">50</div>
+        <button class="val-toggle" id="valToggle" title="Show/hide rating">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path id="eyePath" d="M1 7C1 7 3 3 7 3s6 4 6 4-2 4-6 4-6-4-6-4z" stroke="currentColor" stroke-width="1.3" fill="none"/>
+            <circle id="eyePupil" cx="7" cy="7" r="1.8" fill="currentColor"/>
+            <line id="eyeSlash" x1="2" y1="12" x2="12" y2="2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" style="display:none"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Output -->
+<div class="output-section" id="outputSection">
+  <div class="output-header">
+    <span><span id="sampleTotal">0</span> samples recorded</span>
+    <div class="output-actions">
+      <button class="action-btn" id="copyBtn">Copy JSON</button>
+      <button class="action-btn" id="downloadBtn">Download JSON</button>
+    </div>
+  </div>
+  <pre id="output"></pre>
+</div>
+
+<!-- HeartMath comparison -->
+<div class="hm-section" id="hmSection">
+  <div class="section-head">
+    <span class="section-title">HeartMath HRV</span>
+  </div>
+
+  <div id="hmDrop" class="hm-drop">
+    <p><strong>Drop HeartMath JSON export here</strong></p>
+    <p>or click to browse</p>
+  </div>
+  <input type="file" id="hmFile" accept=".json" style="display:none">
+
+  <!-- Session picker -->
+  <div class="hm-sessions hidden" id="hmSessions">
+    <div class="hm-sessions-lbl">Choose a session to load</div>
+    <div class="hm-session-btns" id="hmSessionBtns"></div>
+    <button class="viz-btn" id="vizBtn" disabled>Visualize</button>
+  </div>
+
+  <!-- Post-viz matched count -->
+  <div class="hm-matched-bar hidden" id="hmMatchedBar">
+    <span id="hmMatchedText">—</span>
+  </div>
+
+  <div class="hm-error" id="hmError"></div>
+
+  <div class="chart-wrap" id="chartWrap">
+    <div class="chart-legend">
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:#D94040"></div>
+        Anxiety (1–100)
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:#1A7FBF"></div>
+        <span id="legendHRVLabel">Heart Rate (BPM)</span>
+      </div>
+    </div>
+    <canvas id="chartCanvas" height="260"></canvas>
+  </div>
+</div>
+
+<script>
+  // ── DOM refs ──
+  const participantInput = document.getElementById('participantName');
+  const dot          = document.getElementById('dot');
+  const statusText   = document.getElementById('statusText');
+  const tab1         = document.getElementById('tab1');
+  const tab2         = document.getElementById('tab2');
+  const swNow        = document.getElementById('swNow');
+  const swLbl2       = document.getElementById('swLbl2');
+  const swVal2       = document.getElementById('swVal2');
+  const swLbl3       = document.getElementById('swLbl3');
+  const swVal3       = document.getElementById('swVal3');
+  const swLbl4       = document.getElementById('swLbl4');
+  const swVal4       = document.getElementById('swVal4');
+  const setupArea    = document.getElementById('setupArea');
+  const setupBtn     = document.getElementById('setupBtn');
+  const cameraPreview = document.getElementById('cameraPreview');
+  const ratingVideo  = document.getElementById('ratingVideo');
+  const timeBar      = document.getElementById('timeBar');
+  const videoElapsed = document.getElementById('videoElapsed');
+  const videoDuration = document.getElementById('videoDuration');
+  const sampleCount  = document.getElementById('sampleCount');
+  const recControls  = document.getElementById('recControls');
+  const recBtn       = document.getElementById('recBtn');
+  const recLabel     = document.getElementById('recLabel');
+  const recTimer     = document.getElementById('recTimer');
+  const sliderCol    = document.getElementById('sliderCol');
+  const slider       = document.getElementById('slider');
+  const trackFill    = document.getElementById('trackFill');
+  const currentVal   = document.getElementById('currentVal');
+  const outputSection = document.getElementById('outputSection');
+  const outputEl     = document.getElementById('output');
+  const sampleTotal  = document.getElementById('sampleTotal');
+  const copyBtn      = document.getElementById('copyBtn');
+  const downloadBtn  = document.getElementById('downloadBtn');
+
+  // ── State ──
+  let phase          = 'setup';   // setup | record | rating
+  let mediaStream    = null;
+  let mediaRecorder  = null;
+  let recordedChunks = [];
+  let recStartUnix   = null;
+  let recEndUnix     = null;
+  let recStartWall   = null;      // Date.now() at rec start for timer
+  let recTicker      = null;      // interval for rec timer display
+  let ratingStart    = null;
+  let ratingEnd      = null;
+  let recordings     = [];
+  let lastSample     = -1;
+  let ratingTicker   = null;
+
+  // ── Live clock ──
+  setInterval(() => { swNow.textContent = Math.floor(Date.now() / 1000); }, 1000);
+  swNow.textContent = Math.floor(Date.now() / 1000);
+
+  // ── Slider UI ──
+  function valColor(v) {
+    const t = (v - 1) / 99;
+    const r = Math.round(40  + (217-40)  * t);
+    const g = Math.round(176 + (64-176)  * t);
+    const b = Math.round(112 + (64-112)  * t);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function updateSlider() {
+    const v = +slider.value;
+    currentVal.textContent = v;
+    currentVal.style.color = valColor(v);
+    trackFill.style.height = ((v - 1) / 99 * 100) + '%';
+  }
+
+  slider.addEventListener('input', updateSlider);
+  updateSlider();
+
+  // ── Rating readout toggle ──
+  const valToggle  = document.getElementById('valToggle');
+  const eyeSlash   = document.getElementById('eyeSlash');
+  const eyePupil   = document.getElementById('eyePupil');
+  let valVisible   = false; // hidden by default
+
+  valToggle.addEventListener('click', () => {
+    valVisible = !valVisible;
+    currentVal.classList.toggle('hidden-val', !valVisible);
+    eyeSlash.style.display  = valVisible ? 'none' : 'inline';
+    eyePupil.style.display  = valVisible ? 'inline' : 'none';
+  });
+
+  // ── Camera setup ──
+  setupBtn.addEventListener('click', async () => {
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      cameraPreview.srcObject = mediaStream;
+      cameraPreview.classList.add('visible');
+      setupArea.classList.add('hidden');
+      recControls.classList.remove('hidden');
+      setStatus('idle', 'Camera ready');
+      phase = 'record';
+    } catch (err) {
+      setStatus('idle', 'Camera access denied');
+    }
+  });
+
+  // ── Record button ──
+  recBtn.addEventListener('click', () => {
+    if (phase !== 'record') return;
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+      startRecording();
+    } else {
+      stopRecording();
+    }
+  });
+
+  function startRecording() {
+    recordedChunks = [];
+    recStartUnix   = Math.floor(Date.now() / 1000);
+    recStartWall   = Date.now();
+    recEndUnix     = null;
+
+    // Stopwatch
+    swLbl2.textContent = 'Rec start';
+    swVal2.textContent = recStartUnix;
+    swVal2.className   = 'sw-val green';
+    swVal3.textContent = '—';
+    swVal3.className   = 'sw-val dim';
+    swVal4.textContent = '—';
+    swVal4.className   = 'sw-val dim';
+
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+      ? 'video/webm;codecs=vp9,opus'
+      : 'video/webm';
+
+    mediaRecorder = new MediaRecorder(mediaStream, { mimeType });
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = onRecordingStop;
+    mediaRecorder.start(100); // collect chunks every 100ms
+
+    recBtn.classList.add('recording');
+    recLabel.textContent = 'Recording…';
+    setStatus('recording', 'Recording');
+    dot.className = 'dot recording';
+
+    recTicker = setInterval(() => {
+      const s = Math.floor((Date.now() - recStartWall) / 1000);
+      recTimer.textContent = fmt(s);
+    }, 500);
+  }
+
+  function stopRecording() {
+    clearInterval(recTicker);
+    mediaRecorder.stop();
+    recBtn.classList.remove('recording');
+    recLabel.textContent = 'Processing…';
+    setStatus('idle', 'Processing…');
+  }
+
+  function onRecordingStop() {
+    recEndUnix = Math.floor(Date.now() / 1000);
+
+    swLbl3.textContent = 'Rec end';
+    swVal3.textContent = recEndUnix;
+    swVal3.className   = 'sw-val red';
+    const dur = recEndUnix - recStartUnix;
+    swVal4.textContent = dur + 's';
+    swVal4.className   = 'sw-val';
+
+    // Stop camera tracks
+    mediaStream.getTracks().forEach(t => t.stop());
+    cameraPreview.classList.remove('visible');
+
+    // Build blob → hand to rating video
+    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+    const blobUrl = URL.createObjectURL(blob);
+    ratingVideo.src = blobUrl;
+    ratingVideo.load();
+    ratingVideo.classList.add('visible');
+
+    // Chrome's MediaRecorder writes Infinity as WebM duration.
+    // Seek to end to force the browser to scan the real duration, then rewind.
+    ratingVideo.addEventListener('loadedmetadata', () => {
+      if (!isFinite(ratingVideo.duration)) {
+        ratingVideo.currentTime = Number.MAX_SAFE_INTEGER;
+        ratingVideo.addEventListener('timeupdate', function fixDur() {
+          ratingVideo.removeEventListener('timeupdate', fixDur);
+          ratingVideo.currentTime = 0;
+        });
+      }
+    }, { once: true });
+    timeBar.classList.add('visible');
+
+    // Switch to rating phase
+    recControls.classList.add('hidden');
+    sliderCol.classList.remove('hidden');
+    tab1.classList.remove('active');
+    tab1.classList.add('done');
+    tab2.classList.add('active');
+
+    // Reset stopwatch for rating
+    swLbl2.textContent = 'Rate start';
+    swVal2.textContent = '—';
+    swVal2.className   = 'sw-val dim';
+    swLbl3.textContent = 'Rate end';
+    swVal3.textContent = '—';
+    swVal3.className   = 'sw-val dim';
+    swLbl4.textContent = 'Elapsed';
+    swVal4.textContent = '—';
+    swVal4.className   = 'sw-val dim';
+
+    recordings = [];
+    lastSample = -1;
+    ratingStart = null;
+    ratingEnd   = null;
+    phase = 'rating';
+    setStatus('idle', 'Press play to rate');
+    dot.className = 'dot';
+  }
+
+  // ── Rating playback ──
+  ratingVideo.addEventListener('loadedmetadata', () => {
+    videoDuration.textContent = fmt(ratingVideo.duration);
+  });
+
+  ratingVideo.addEventListener('play', () => {
+    if (!ratingStart) {
+      ratingStart = Math.floor(Date.now() / 1000);
+      swVal2.textContent = ratingStart;
+      swVal2.className   = 'sw-val green';
+    }
+    ratingEnd = null;
+    swVal3.textContent = '—';
+    swVal3.className   = 'sw-val dim';
+    trackFill.classList.add('active');
+    setStatus('rating', 'Rating');
+    dot.className = 'dot rating';
+    ratingTicker = setInterval(sample, 200);
+  });
+
+  ratingVideo.addEventListener('pause', finishRating);
+  ratingVideo.addEventListener('ended', finishRating);
+
+  function finishRating() {
+    clearInterval(ratingTicker);
+    ratingEnd = Math.floor(Date.now() / 1000);
+    swVal3.textContent = ratingEnd;
+    swVal3.className   = 'sw-val red';
+    const elapsed = ratingEnd - (ratingStart || ratingEnd);
+    swVal4.textContent = elapsed + 's';
+    swVal4.className   = 'sw-val';
+    trackFill.classList.remove('active');
+    setStatus('done', `Done — ${recordings.length} samples`);
+    dot.className = 'dot done';
+    renderOutput();
+  }
+
+  ratingVideo.addEventListener('timeupdate', () => {
+    videoElapsed.textContent = fmt(ratingVideo.currentTime);
+    sampleCount.textContent  = recordings.length + ' samples';
+  });
+
+  function sample() {
+    const sec = Math.floor(ratingVideo.currentTime);
+    if (sec === lastSample) return;
+    lastSample = sec;
+    recordings.push({ second: sec, unix_timestamp: Math.floor(Date.now() / 1000), rating: +slider.value });
+    sampleCount.textContent = recordings.length + ' samples';
+  }
+
+  // ── Output ──
+  function buildData() {
+    return {
+      participant:        participantInput.value.trim() || 'unknown',
+      record_start:       recStartUnix,
+      record_end:         recEndUnix,
+      record_duration_s:  recStartUnix && recEndUnix ? recEndUnix - recStartUnix : null,
+      rating_start:       ratingStart,
+      rating_end:         ratingEnd,
+      samples:            recordings
+    };
+  }
+
+  function renderOutput() {
+    if (!recordings.length) { outputSection.classList.remove('visible'); return; }
+    outputSection.classList.add('visible');
+    showHMSection();
+    sampleTotal.textContent = recordings.length;
+    const d = buildData();
+
+    const sLines = recordings.map((r, i) => {
+      const c = i < recordings.length - 1 ? ',' : '';
+      return `    { <span class="key">"second"</span>: <span class="num">${String(r.second).padStart(3)}</span>, <span class="key">"unix_timestamp"</span>: <span class="ts">${r.unix_timestamp}</span>, <span class="key">"rating"</span>: <span class="num">${String(r.rating).padStart(3)}</span> }${c}`;
+    }).join('\n');
+
+    outputEl.innerHTML =
+      `{\n` +
+      `  <span class="key">"participant"</span>:       <span class="str">"${d.participant}"</span>,\n` +
+      `  <span class="key">"record_start"</span>:      <span class="ts">${d.record_start}</span>,\n` +
+      `  <span class="key">"record_end"</span>:        <span class="ts">${d.record_end}</span>,\n` +
+      `  <span class="key">"record_duration_s"</span>: <span class="num">${d.record_duration_s}</span>,\n` +
+      `  <span class="key">"rating_start"</span>:      <span class="ts">${d.ratingStart || ratingStart}</span>,\n` +
+      `  <span class="key">"rating_end"</span>:        <span class="ts">${d.ratingEnd || ratingEnd}</span>,\n` +
+      `  <span class="key">"samples"</span>: [\n${sLines}\n  ]\n}`;
+  }
+
+  copyBtn.addEventListener('click', () => {
+    navigator.clipboard.writeText(JSON.stringify(buildData(), null, 2)).then(() => {
+      copyBtn.textContent = 'Copied';
+      setTimeout(() => copyBtn.textContent = 'Copy JSON', 1500);
+    });
+  });
+
+  downloadBtn.addEventListener('click', () => {
+    const name    = participantInput.value.trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'participant';
+    const ts      = recStartUnix || Math.floor(Date.now() / 1000);
+    const filename = `${name}_rating_${ts}.json`;
+    const blob    = new Blob([JSON.stringify(buildData(), null, 2)], { type: 'application/json' });
+    const url     = URL.createObjectURL(blob);
+    const a       = document.createElement('a');
+    a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // ── Helpers ──
+  function fmt(s) {
+    const m  = Math.floor(s / 60);
+    const ss = Math.floor(s % 60).toString().padStart(2, '0');
+    return `${m}:${ss}`;
+  }
+
+  function setStatus(state, text) {
+    statusText.textContent = text;
+  }
+
+  // ── HeartMath section ──
+  const hmSection      = document.getElementById('hmSection');
+  const hmDrop         = document.getElementById('hmDrop');
+  const hmFile         = document.getElementById('hmFile');
+  const hmSessions     = document.getElementById('hmSessions');
+  const hmSessionBtns  = document.getElementById('hmSessionBtns');
+  const vizBtn         = document.getElementById('vizBtn');
+  const hmMatchedBar   = document.getElementById('hmMatchedBar');
+  const hmMatchedText  = document.getElementById('hmMatchedText');
+  const hmError        = document.getElementById('hmError');
+  const chartWrap      = document.getElementById('chartWrap');
+  const chartCanvas    = document.getElementById('chartCanvas');
+  const legendHRVLabel = document.getElementById('legendHRVLabel');
+
+  let hmMetricName    = 'Heart Rate (BPM)';
+  let selectedSeries  = null;
+
+  function showHMSection() { hmSection.classList.add('visible'); }
+
+  hmDrop.addEventListener('click', () => hmFile.click());
+  hmFile.addEventListener('change', e => loadHMFile(e.target.files[0]));
+  hmDrop.addEventListener('dragover',  e => { e.preventDefault(); hmDrop.classList.add('drag-over'); });
+  hmDrop.addEventListener('dragleave', () => hmDrop.classList.remove('drag-over'));
+  hmDrop.addEventListener('drop', e => {
+    e.preventDefault();
+    hmDrop.classList.remove('drag-over');
+    loadHMFile(e.dataTransfer.files[0]);
+  });
+
+  function loadHMFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        processHMData(JSON.parse(ev.target.result));
+      } catch(err) {
+        showHMError('Could not parse JSON: ' + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // ── Parser — tries every common HeartMath export shape ──
+  function parseHMJSON(raw) {
+
+    // Native HM format is handled in processHMData (renders session buttons)
+
+    // Format A: flat array of timestamped objects
+    if (Array.isArray(raw) && raw.length && typeof raw[0] === 'object') {
+      const f = raw[0];
+      const tsKey  = ['timestamp','unix_timestamp','time','ts','Timestamp','Time','unixTime']
+                       .find(k => f[k] !== undefined);
+      const valKey = ['hr','heartRate','HeartRate','heart_rate','ibi','IBI','hrv','HRV',
+                      'coherence','Coherence','coherenceScore','CoherenceScore','bpm','BPM']
+                       .find(k => f[k] !== undefined);
+      if (tsKey && valKey) {
+        const isMs = raw[0][tsKey] > 1e12;
+        const series = raw.map(d => ({
+          unix_timestamp: isMs ? Math.floor(d[tsKey]/1000) : Math.floor(d[tsKey]),
+          value: +d[valKey]
+        })).filter(d => isFinite(d.value));
+        const metric = /ibi/i.test(valKey) ? 'Heart Rate (from IBI)'
+                     : /coher/i.test(valKey) ? 'Coherence'
+                     : 'Heart Rate (BPM)';
+        return { series, metric, format: 'Array of objects' };
+      }
+    }
+
+    // Format B: raw number array — no timestamps, can't align
+    if (Array.isArray(raw) && raw.length && typeof raw[0] === 'number') {
+      return { noTimestamp: true };
+    }
+
+    // Format C: object with a session start time + data arrays
+    const startKey = ['SessionStartTime','startTime','start_time','StartTime',
+                      'sessionStartTime','startDatetime','startUnix','sessionStart']
+                       .find(k => raw[k] !== undefined);
+
+    const ibiKey = ['IBIs','ibiData','IBI','ibis','IBIData','ibi_data','RRIntervals','rr']
+                     .find(k => Array.isArray(raw[k]));
+    const hrKey  = ['HeartRates','heartRates','heartRate','HR','hr','bpm','BPM']
+                     .find(k => Array.isArray(raw[k]));
+    const cohKey = ['CoherenceScores','coherenceScores','coherenceData','coherence','Coherence']
+                     .find(k => Array.isArray(raw[k]));
+
+    if (startKey) {
+      const startUnix = parseUnixTimestamp(raw[startKey]);
+      if (startUnix) {
+        if (cohKey) {
+          const series = raw[cohKey].map((v,i) => ({ unix_timestamp: startUnix+i, value:+v }));
+          return { series, metric:'Coherence', format:'HeartMath session object (coherence)' };
+        }
+        if (hrKey) {
+          const series = raw[hrKey].map((v,i) => ({ unix_timestamp: startUnix+i, value:+v }));
+          return { series, metric:'Heart Rate (BPM)', format:'HeartMath session object (HR)' };
+        }
+        if (ibiKey) {
+          const series = ibiToHR(raw[ibiKey], startUnix);
+          return { series, metric:'Heart Rate (BPM)', format:'HeartMath session object (IBI→HR)' };
+        }
+      }
+    }
+
+    // Format D: nested session/data wrapper — recurse one level
+    const inner = raw.session || raw.Session || raw.sessionData || raw.data;
+    if (inner && typeof inner === 'object' && !Array.isArray(inner)) return parseHMJSON(inner);
+    if (Array.isArray(inner) && inner.length) return parseHMJSON(inner);
+
+    return null;
+  }
+
+  function parseUnixTimestamp(v) {
+    if (typeof v === 'number') return v > 1e12 ? Math.floor(v/1000) : Math.floor(v);
+    if (typeof v === 'string') {
+      const n = +v;
+      if (!isNaN(n)) return n > 1e12 ? Math.floor(n/1000) : Math.floor(n);
+      const d = new Date(v);
+      if (!isNaN(d)) return Math.floor(d.getTime()/1000);
+    }
+    return null;
+  }
+
+  // Convert IBI array (ms) to 1-second HR time series
+  function ibiToHR(ibis, startUnix) {
+    const beats = [0];
+    ibis.forEach(ibi => beats.push(beats[beats.length-1] + ibi));
+    const totalSec = Math.ceil(beats[beats.length-1] / 1000);
+    const series = [];
+    for (let s = 0; s < totalSec; s++) {
+      const mid = s * 1000 + 500;
+      let b = 0;
+      while (b < beats.length-1 && beats[b+1] < mid) b++;
+      const ibi = ibis[Math.min(b, ibis.length-1)] || 800;
+      series.push({ unix_timestamp: startUnix+s, value: Math.round(60000/ibi) });
+    }
+    return series;
+  }
+
+  function processHMData(raw) {
+    hmError.classList.remove('visible');
+
+    // Native HM export: render session picker buttons
+    if (raw.export && Array.isArray(raw.export)) {
+      const allSessions = raw.export.flatMap(e => e.sessions || []);
+      if (allSessions.length) {
+        renderSessionButtons(allSessions);
+        hmDrop.classList.add('hidden');
+        return;
+      }
+    }
+
+    // Other formats: parse to a single time series, show as one button
+    const result = parseHMJSON(raw);
+    if (!result) {
+      const keys = Array.isArray(raw)
+        ? `Array[${raw.length}] — first item keys: ${Object.keys(raw[0]||{}).join(', ')}`
+        : `Object keys: ${Object.keys(raw).join(', ')}`;
+      showHMError('Could not detect a recognised HeartMath format.\n\n' + keys);
+      return;
+    }
+    if (result.noTimestamp) {
+      showHMError('File contains IBI data but no session start timestamp.\nExport from HeartMath with session start time included so the data can be aligned.');
+      return;
+    }
+
+    // Wrap as a pseudo-session for the unified button UI
+    const pseudo = {
+      _series: result.series,
+      _metric: result.metric,
+      LocalDate: null,
+      IBIStartTime: result.series[0]?.unix_timestamp,
+      IBIEndTime:   result.series[result.series.length-1]?.unix_timestamp,
+      AvgCoherence: null,
+    };
+    renderSessionButtons([pseudo]);
+    hmDrop.classList.add('hidden');
+  }
+
+  function renderSessionButtons(sessions) {
+    hmSessionBtns.innerHTML = '';
+    selectedSeries = null;
+    vizBtn.disabled = true;
+
+    sessions.forEach(s => {
+      const btn = document.createElement('button');
+      btn.className = 'session-btn';
+
+      const dateStr = s.LocalDate
+        ? (() => { const d = String(s.LocalDate); return `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`; })()
+        : 'Session';
+      const durSec = (s.IBIEndTime && s.IBIStartTime) ? (s.IBIEndTime - s.IBIStartTime) : null;
+      const durStr = durSec ? `${Math.floor(durSec/60)}m ${durSec%60}s` : '';
+      const cohStr = s.AvgCoherence != null ? `Coherence ${s.AvgCoherence.toFixed(1)}` : (s._metric || '');
+
+      btn.innerHTML = `
+        <div class="session-btn-left">
+          <div class="session-date">${dateStr}</div>
+          <div class="session-meta">${durStr}</div>
+        </div>
+        <div class="session-coherence">${cohStr}</div>
+      `;
+
+      btn.addEventListener('click', () => {
+        hmSessionBtns.querySelectorAll('.session-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+
+        // Resolve series from session
+        if (s._series) {
+          selectedSeries = s._series;
+          hmMetricName   = s._metric || 'Heart Rate (BPM)';
+        } else {
+          selectedSeries = ibiToHR(s.SampledIBI, s.IBIStartTime);
+          hmMetricName   = 'Heart Rate (BPM)';
+        }
+        legendHRVLabel.textContent = hmMetricName;
+        vizBtn.disabled = false;
+      });
+
+      hmSessionBtns.appendChild(btn);
+    });
+
+    hmSessions.classList.remove('hidden');
+  }
+
+  vizBtn.addEventListener('click', () => {
+    if (!selectedSeries) return;
+    alignAndDraw();
+  });
+
+  function alignAndDraw() {
+    if (!recordings.length || !selectedSeries) return;
+
+    const anxStart = recordings[0].unix_timestamp;
+    const anxEnd   = recordings[recordings.length-1].unix_timestamp;
+    const hmStart  = selectedSeries[0].unix_timestamp;
+    const hmEnd    = selectedSeries[selectedSeries.length-1].unix_timestamp;
+
+    // Filter HM series to anxiety window (±10s slack)
+    const hmWindow = selectedSeries.filter(d =>
+      d.unix_timestamp >= anxStart - 10 && d.unix_timestamp <= anxEnd + 10
+    );
+
+    if (!hmWindow.length) {
+      showHMError(
+        'No time overlap between HeartMath session and anxiety ratings.\n\n' +
+        `Anxiety:   ${anxStart} → ${anxEnd}\n` +
+        `HeartMath: ${hmStart} → ${hmEnd}`
+      );
+      return;
+    }
+
+    // Merge: nearest HM point within 2s of each rating sample
+    const merged = recordings.map(r => {
+      const nearest = hmWindow.reduce((best, h) =>
+        Math.abs(h.unix_timestamp - r.unix_timestamp) < Math.abs(best.unix_timestamp - r.unix_timestamp) ? h : best
+      );
+      const hrv = Math.abs(nearest.unix_timestamp - r.unix_timestamp) <= 2 ? nearest.value : null;
+      return { second: r.second, rating: r.rating, hrv };
+    });
+
+    const matched = merged.filter(d => d.hrv !== null).length;
+    hmMatchedText.textContent = `${matched} / ${recordings.length} points matched`;
+    hmMatchedBar.classList.remove('hidden');
+
+    if (matched < 2) {
+      showHMError(`Only ${matched} matched point(s) — not enough to draw a chart.\nCheck that the HeartMath session was running during the speaking task.`);
+      return;
+    }
+
+    hmError.classList.remove('visible');
+    chartWrap.classList.add('visible');
+    drawChart(merged);
+  }
+
+  function drawChart(data) {
+    const dpr = window.devicePixelRatio || 1;
+    const W   = chartCanvas.parentElement.clientWidth - 32;
+    const H   = 260;
+    chartCanvas.style.width  = W + 'px';
+    chartCanvas.style.height = H + 'px';
+    chartCanvas.width  = W * dpr;
+    chartCanvas.height = H * dpr;
+
+    const ctx = chartCanvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    const pad = { top:16, right:52, bottom:36, left:46 };
+    const cW  = W - pad.left - pad.right;
+    const cH  = H - pad.top  - pad.bottom;
+    const n   = data.length;
+
+    const hrvVals = data.filter(d => d.hrv !== null).map(d => d.hrv);
+    const minHRV  = Math.min(...hrvVals);
+    const maxHRV  = Math.max(...hrvVals);
+    const hRng    = maxHRV - minHRV || 1;
+
+    const xOf  = i => pad.left + (i / Math.max(n-1,1)) * cW;
+    const yAnx = v => pad.top + cH - ((v - 1) / 99) * cH;
+    const yHRV = v => pad.top + cH - ((v - minHRV) / hRng) * cH;
+
+    // Grid
+    ctx.setLineDash([3,5]);
+    ctx.strokeStyle = '#DDE0EE';
+    ctx.lineWidth = 1;
+    [25,50,75].forEach(v => {
+      ctx.beginPath();
+      ctx.moveTo(pad.left, yAnx(v));
+      ctx.lineTo(pad.left+cW, yAnx(v));
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    // Axis lines
+    ctx.strokeStyle = '#C8CBDA';
+    ctx.lineWidth = 1;
+    [[pad.left, pad.top, pad.left, pad.top+cH],
+     [pad.left+cW, pad.top, pad.left+cW, pad.top+cH],
+     [pad.left, pad.top+cH, pad.left+cW, pad.top+cH]
+    ].forEach(([x1,y1,x2,y2]) => {
+      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    });
+
+    // Axis tick labels
+    ctx.font = `${10*1}px system-ui, -apple-system, sans-serif`;
+    ctx.textBaseline = 'middle';
+
+    // Left: anxiety
+    ctx.fillStyle = '#D94040';
+    ctx.textAlign = 'right';
+    [1,25,50,75,100].forEach(v => ctx.fillText(v, pad.left-6, yAnx(v)));
+
+    // Right: HRV
+    ctx.fillStyle = '#1A7FBF';
+    ctx.textAlign = 'left';
+    for (let i=0; i<=4; i++) {
+      const v = minHRV + (hRng/4)*i;
+      ctx.fillText(Math.round(v), pad.left+cW+6, yHRV(v));
+    }
+
+    // X axis: time labels
+    ctx.fillStyle = '#9090B0';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const ticks = Math.min(n-1, 8);
+    for (let i=0; i<=ticks; i++) {
+      const idx = Math.round((i/ticks)*(n-1));
+      ctx.fillText(data[idx].second+'s', xOf(idx), pad.top+cH+8);
+    }
+
+    // Axis titles (rotated)
+    ctx.save();
+    ctx.translate(11, pad.top+cH/2);
+    ctx.rotate(-Math.PI/2);
+    ctx.fillStyle = '#D94040';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '10px system-ui';
+    ctx.fillText('Anxiety', 0, 0);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(W-9, pad.top+cH/2);
+    ctx.rotate(Math.PI/2);
+    ctx.fillStyle = '#1A7FBF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '10px system-ui';
+    ctx.fillText(hmMetricName.split('(')[0].trim(), 0, 0);
+    ctx.restore();
+
+    // Helper: draw filled area + line for a data series
+    function drawSeries(getData, yFn, color, alphaFill) {
+      const pts = data.map((d,i) => ({ x: xOf(i), y: yFn(getData(d)), valid: getData(d) !== null }));
+
+      // Area fill
+      ctx.beginPath();
+      let inSeg = false;
+      pts.forEach((p,i) => {
+        if (!p.valid) { inSeg = false; return; }
+        if (!inSeg) { ctx.moveTo(p.x, p.y); inSeg = true; }
+        else ctx.lineTo(p.x, p.y);
+      });
+      // Close down to baseline
+      const last  = [...pts].reverse().find(p => p.valid);
+      const first = pts.find(p => p.valid);
+      if (last && first) {
+        ctx.lineTo(last.x, pad.top+cH);
+        ctx.lineTo(first.x, pad.top+cH);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color.replace(')', `,${alphaFill})`).replace('rgb','rgba');
+      ctx.fill();
+
+      // Line
+      ctx.beginPath();
+      inSeg = false;
+      pts.forEach(p => {
+        if (!p.valid) { inSeg = false; return; }
+        if (!inSeg) { ctx.moveTo(p.x, p.y); inSeg = true; }
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+
+    drawSeries(d => d.hrv,   yHRV, 'rgb(26,127,191)',  0.08);
+    drawSeries(d => d.rating, yAnx, 'rgb(217,64,64)',  0.08);
+
+    // Dots on anxiety line (if not too many points)
+    if (n <= 60) {
+      data.forEach((d,i) => {
+        ctx.beginPath();
+        ctx.arc(xOf(i), yAnx(d.rating), 3, 0, Math.PI*2);
+        ctx.fillStyle = '#D94040';
+        ctx.fill();
+      });
+    }
+  }
+
+  function showHMError(msg) {
+    hmError.textContent = msg;
+    hmError.classList.add('visible');
+    chartWrap.classList.remove('visible');
+  }
+</script>
+</body>
+</html>
